@@ -21,6 +21,20 @@ enum SwitcherLayoutMode: String, Codable, CaseIterable {
     case centerFirst
 }
 
+enum LongPressActionType: String, Codable, CaseIterable {
+    case disabled
+    case missionControl
+    case keyboardShortcut
+    case openApplication
+    case shellCommand
+}
+
+enum LongPressPointerMode: String, Codable, CaseIterable {
+    case restoreBeforeWarp
+    case keepCurrent
+    case screenCenter
+}
+
 enum ShortcutKind: String, Codable {
     case keyboard
     case mouseButton
@@ -172,6 +186,13 @@ struct Preferences: Codable {
     var systemDockBackup: DockDefaultsBackup?
     var dockWheelVisibilityMode = DockWheelVisibilityMode.directional
     var switcherLayoutMode = SwitcherLayoutMode.focusOrder
+    var longPressEnabled = true
+    var longPressDuration = 1.0
+    var longPressActionType = LongPressActionType.missionControl
+    var longPressPointerMode = LongPressPointerMode.restoreBeforeWarp
+    var longPressKeyboardShortcut: KeyCombo? = KeyCombo(kind: .keyboard, keyCode: 99, modifiers: 0)
+    var longPressApplicationPath = ""
+    var longPressShellCommand = ""
     var switcherShortcut: KeyCombo? = KeyCombo(kind: .keyboard, keyCode: 48, modifiers: CGEventFlags.maskAlternate.rawValue)
     var switcherPreviousShortcut: KeyCombo? = KeyCombo(kind: .keyboard, keyCode: 48, modifiers: CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskShift.rawValue)
     var pinnedApps: [String: Int] = [:]
@@ -191,6 +212,13 @@ struct Preferences: Codable {
         systemDockBackup = try container.decodeIfPresent(DockDefaultsBackup.self, forKey: .systemDockBackup)
         dockWheelVisibilityMode = try container.decodeIfPresent(DockWheelVisibilityMode.self, forKey: .dockWheelVisibilityMode) ?? .directional
         switcherLayoutMode = try container.decodeIfPresent(SwitcherLayoutMode.self, forKey: .switcherLayoutMode) ?? .focusOrder
+        longPressEnabled = try container.decodeIfPresent(Bool.self, forKey: .longPressEnabled) ?? true
+        longPressDuration = try container.decodeIfPresent(Double.self, forKey: .longPressDuration) ?? 1.0
+        longPressActionType = try container.decodeIfPresent(LongPressActionType.self, forKey: .longPressActionType) ?? .missionControl
+        longPressPointerMode = try container.decodeIfPresent(LongPressPointerMode.self, forKey: .longPressPointerMode) ?? .restoreBeforeWarp
+        longPressKeyboardShortcut = try container.decodeIfPresent(KeyCombo.self, forKey: .longPressKeyboardShortcut) ?? KeyCombo(kind: .keyboard, keyCode: 99, modifiers: 0)
+        longPressApplicationPath = try container.decodeIfPresent(String.self, forKey: .longPressApplicationPath) ?? ""
+        longPressShellCommand = try container.decodeIfPresent(String.self, forKey: .longPressShellCommand) ?? ""
         switcherShortcut = try container.decodeIfPresent(KeyCombo.self, forKey: .switcherShortcut) ?? KeyCombo(kind: .keyboard, keyCode: 48, modifiers: CGEventFlags.maskAlternate.rawValue)
         switcherPreviousShortcut = try container.decodeIfPresent(KeyCombo.self, forKey: .switcherPreviousShortcut) ?? KeyCombo(kind: .keyboard, keyCode: 48, modifiers: CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskShift.rawValue)
         pinnedApps = try container.decodeIfPresent([String: Int].self, forKey: .pinnedApps) ?? [:]

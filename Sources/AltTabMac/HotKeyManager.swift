@@ -13,6 +13,7 @@ protocol HotKeyManagerDelegate: AnyObject {
     func hotKeyManagerSwitcherWheel(at screenPoint: CGPoint, deltaY: Int64)
     func hotKeyManagerPointerDown(at screenPoint: CGPoint, button: PointerButton) -> Bool
     func hotKeyManagerIsSwitcherVisible() -> Bool
+    func hotKeyManagerLongPressSwitcherShortcut(originalMousePosition: CGPoint?)
 }
 
 enum PointerButton {
@@ -27,6 +28,7 @@ final class HotKeyManager {
     private var recordingAppID: String?
     private var recordingCompletion: ((KeyCombo?) -> Void)?
     private var suppressedMouseButtons = Set<Int>()
+    private var activeSwitcherPress: SwitcherShortcutPress?
 
     var isActive: Bool {
         eventTap != nil
@@ -105,6 +107,10 @@ final class HotKeyManager {
             return handleOtherMouseUp(event)
         }
 
+        if type == .keyUp {
+            return handleKeyUp(event)
+        }
+
         guard type == .keyDown else {
             return Unmanaged.passUnretained(event)
         }
@@ -136,17 +142,11 @@ final class HotKeyManager {
         let preferences = PreferencesStore.shared.preferences
 
         if preferences.switcherShortcut == combo {
-            DispatchQueue.main.async { [weak self] in
-                self?.delegate?.hotKeyManagerShowSwitcher(step: .next)
-            }
-            return nil
+            return handleSwitcherShortcut(combo: combo, step: .next, originalMousePosition: NSEvent.mouseLocation)
         }
 
         if preferences.switcherPreviousShortcut == combo {
-            DispatchQueue.main.async { [weak self] in
-                self?.delegate?.hotKeyManagerShowSwitcher(step: .previous)
-            }
-            return nil
+            return handleSwitcherShortcut(combo: combo, step: .previous, originalMousePosition: NSEvent.mouseLocation)
         }
 
         if option && keyCode == 50 {
@@ -182,6 +182,16 @@ final class HotKeyManager {
         }
 
         return Unmanaged.passUnretained(event)
+    }
+
+    private func handleKeyUp(_ event: CGEvent) -> Unmanaged<CGEvent>? {
+        guard let activeSwitcherPress,
+              activeSwitcherPress.combo.kind == .keyboard,
+              activeSwitcherPress.combo.keyCode == UInt16(event.getIntegerValueField(.keyboardEventKeycode)) else {
+            return Unmanaged.passUnretained(event)
+        }
+        finishSwitcherPress(activeSwitcherPress)
+        return nil
     }
 
     private func handleScroll(_ event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -245,19 +255,11 @@ final class HotKeyManager {
         }
 
         if preferences.switcherShortcut == combo {
-            suppressedMouseButtons.insert(combo.mouseButton)
-            DispatchQueue.main.async { [weak self] in
-                self?.delegate?.hotKeyManagerShowSwitcher(step: .next)
-            }
-            return nil
+            return handleSwitcherShortcut(combo: combo, step: .next, originalMousePosition: MouseCoordinates.cocoaPoint(fromQuartzPoint: event.location))
         }
 
         if preferences.switcherPreviousShortcut == combo {
-            suppressedMouseButtons.insert(combo.mouseButton)
-            DispatchQueue.main.async { [weak self] in
-                self?.delegate?.hotKeyManagerShowSwitcher(step: .previous)
-            }
-            return nil
+            return handleSwitcherShortcut(combo: combo, step: .previous, originalMousePosition: MouseCoordinates.cocoaPoint(fromQuartzPoint: event.location))
         }
 
         if let appID = preferences.appShortcuts.first(where: { $0.value == combo })?.key,
@@ -272,10 +274,80 @@ final class HotKeyManager {
 
     private func handleOtherMouseUp(_ event: CGEvent) -> Unmanaged<CGEvent>? {
         let button = Int(event.getIntegerValueField(.mouseEventButtonNumber))
+        if let activeSwitcherPress,
+           activeSwitcherPress.combo.kind == .mouseButton,
+           activeSwitcherPress.combo.mouseButton == button {
+            finishSwitcherPress(activeSwitcherPress)
+            return nil
+        }
         if suppressedMouseButtons.remove(button) != nil {
             return nil
         }
         return Unmanaged.passUnretained(event)
+    }
+
+    private func handleSwitcherShortcut(combo: KeyCombo, step: SwitcherStep, originalMousePosition: CGPoint?) -> Unmanaged<CGEvent>? {
+        if let activeSwitcherPress, activeSwitcherPress.combo == combo {
+            return nil
+        }
+
+        if combo.kind == .mouseButton {
+            suppressedMouseButtons.insert(combo.mouseButton)
+        }
+
+        let preferences = PreferencesStore.shared.preferences
+        if preferences.longPressEnabled,
+           preferences.longPressActionType != .disabled {
+            startSwitcherPress(combo: combo, originalMousePosition: originalMousePosition, preferences: preferences)
+        }
+
+        DispatchQueue.main.async { [weak self] in
+            self?.delegate?.hotKeyManagerShowSwitcher(step: step)
+        }
+        return nil
+    }
+
+    private func startSwitcherPress(combo: KeyCombo, originalMousePosition: CGPoint?, preferences: Preferences) {
+        if let activeSwitcherPress {
+            finishSwitcherPress(activeSwitcherPress)
+        }
+        let press = SwitcherShortcutPress(combo: combo, originalMousePosition: originalMousePosition)
+        activeSwitcherPress = press
+
+        let delay = max(0.15, min(10.0, preferences.longPressDuration))
+        let item = DispatchWorkItem { [weak self, weak press] in
+            guard let self,
+                  let press,
+                  self.activeSwitcherPress === press,
+                  !press.longPressTriggered else { return }
+            press.longPressTriggered = true
+            DebugLog.write("switcher longPress combo=\(press.combo.displayString) delay=\(delay)")
+            self.delegate?.hotKeyManagerLongPressSwitcherShortcut(originalMousePosition: press.originalMousePosition)
+        }
+        press.workItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func finishSwitcherPress(_ press: SwitcherShortcutPress) {
+        press.workItem?.cancel()
+        if press.combo.kind == .mouseButton {
+            suppressedMouseButtons.remove(press.combo.mouseButton)
+        }
+        if activeSwitcherPress === press {
+            activeSwitcherPress = nil
+        }
+    }
+}
+
+private final class SwitcherShortcutPress {
+    let combo: KeyCombo
+    let originalMousePosition: CGPoint?
+    var longPressTriggered = false
+    var workItem: DispatchWorkItem?
+
+    init(combo: KeyCombo, originalMousePosition: CGPoint?) {
+        self.combo = combo
+        self.originalMousePosition = originalMousePosition
     }
 }
 

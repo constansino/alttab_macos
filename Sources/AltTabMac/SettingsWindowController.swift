@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 final class SettingsWindowController: NSWindowController {
     private let preferencesStore: PreferencesStore
@@ -14,13 +15,13 @@ final class SettingsWindowController: NSWindowController {
         self.registry = registry
         self.hotKeys = hotKeys
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 760, height: 640),
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: 760),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "AltTabMac Settings"
-        window.minSize = NSSize(width: 640, height: 560)
+        window.minSize = NSSize(width: 720, height: 740)
         super.init(window: window)
         build()
         reload()
@@ -228,6 +229,84 @@ final class SettingsWindowController: NSWindowController {
         layoutRow.addArrangedSubview(NSView())
         optionsStack.addArrangedSubview(layoutRow)
 
+        let longPressRow = NSStackView()
+        longPressRow.orientation = .horizontal
+        longPressRow.alignment = .centerY
+        longPressRow.spacing = 12
+        longPressRow.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 10)
+
+        let longPressLabel = NSTextField(labelWithString: "Long Press")
+        longPressLabel.widthAnchor.constraint(equalToConstant: 110).isActive = true
+
+        let longPressEnabled = NSButton(checkboxWithTitle: "Enabled", target: self, action: #selector(longPressEnabledChanged(_:)))
+        longPressEnabled.state = preferences.longPressEnabled ? .on : .off
+
+        let durationLabel = NSTextField(labelWithString: "Hold")
+        let durationField = NSTextField(string: String(format: "%.2f", preferences.longPressDuration))
+        durationField.target = self
+        durationField.action = #selector(longPressDurationFieldChanged(_:))
+        durationField.widthAnchor.constraint(equalToConstant: 58).isActive = true
+
+        let durationStepper = NSStepper()
+        durationStepper.minValue = 0.15
+        durationStepper.maxValue = 10.0
+        durationStepper.increment = 0.05
+        durationStepper.doubleValue = clampLongPressDuration(preferences.longPressDuration)
+        durationStepper.target = self
+        durationStepper.action = #selector(longPressDurationStepperChanged(_:))
+
+        let secondsLabel = NSTextField(labelWithString: "sec")
+        longPressRow.addArrangedSubview(longPressLabel)
+        longPressRow.addArrangedSubview(longPressEnabled)
+        longPressRow.addArrangedSubview(durationLabel)
+        longPressRow.addArrangedSubview(durationField)
+        longPressRow.addArrangedSubview(durationStepper)
+        longPressRow.addArrangedSubview(secondsLabel)
+        longPressRow.addArrangedSubview(NSView())
+        optionsStack.addArrangedSubview(longPressRow)
+
+        let longPressActionRow = NSStackView()
+        longPressActionRow.orientation = .horizontal
+        longPressActionRow.alignment = .centerY
+        longPressActionRow.spacing = 12
+        longPressActionRow.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 10)
+
+        let actionLabel = NSTextField(labelWithString: "Hold Action")
+        actionLabel.widthAnchor.constraint(equalToConstant: 110).isActive = true
+
+        let actionPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+        actionPopup.addItems(withTitles: ["Mission Control (F3)", "Press Keyboard Shortcut", "Open Application", "Run Shell Command", "Disabled"])
+        actionPopup.selectItem(at: index(for: preferences.longPressActionType))
+        actionPopup.target = self
+        actionPopup.action = #selector(longPressActionTypeChanged(_:))
+        actionPopup.widthAnchor.constraint(equalToConstant: 230).isActive = true
+
+        longPressActionRow.addArrangedSubview(actionLabel)
+        longPressActionRow.addArrangedSubview(actionPopup)
+        addLongPressActionDetail(to: longPressActionRow, preferences: preferences)
+        optionsStack.addArrangedSubview(longPressActionRow)
+
+        let pointerRow = NSStackView()
+        pointerRow.orientation = .horizontal
+        pointerRow.alignment = .centerY
+        pointerRow.spacing = 12
+        pointerRow.edgeInsets = NSEdgeInsets(top: 0, left: 12, bottom: 0, right: 10)
+
+        let pointerLabel = NSTextField(labelWithString: "Hold Pointer")
+        pointerLabel.widthAnchor.constraint(equalToConstant: 110).isActive = true
+
+        let pointerPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+        pointerPopup.addItems(withTitles: ["Restore Before Warp", "Keep Current Position", "Warp to Screen Center"])
+        pointerPopup.selectItem(at: index(for: preferences.longPressPointerMode))
+        pointerPopup.target = self
+        pointerPopup.action = #selector(longPressPointerModeChanged(_:))
+        pointerPopup.widthAnchor.constraint(equalToConstant: 230).isActive = true
+
+        pointerRow.addArrangedSubview(pointerLabel)
+        pointerRow.addArrangedSubview(pointerPopup)
+        pointerRow.addArrangedSubview(NSView())
+        optionsStack.addArrangedSubview(pointerRow)
+
         let groups = registry.groupsForDisplay()
         for group in groups {
             let appID = group.id
@@ -305,6 +384,43 @@ final class SettingsWindowController: NSWindowController {
         return label
     }
 
+    private func addLongPressActionDetail(to row: NSStackView, preferences: Preferences) {
+        switch preferences.longPressActionType {
+        case .disabled, .missionControl:
+            row.addArrangedSubview(NSView())
+        case .keyboardShortcut:
+            let shortcut = preferences.longPressKeyboardShortcut?.displayString ?? "Not set"
+            let label = NSTextField(labelWithString: shortcut)
+            label.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
+            label.lineBreakMode = .byTruncatingTail
+            label.widthAnchor.constraint(equalToConstant: 140).isActive = true
+            let record = NSButton(title: "Record", target: self, action: #selector(recordLongPressShortcut))
+            row.addArrangedSubview(label)
+            row.addArrangedSubview(record)
+            row.addArrangedSubview(NSView())
+        case .openApplication:
+            let path = preferences.longPressApplicationPath
+            let title = path.isEmpty ? "No app selected" : URL(fileURLWithPath: path).lastPathComponent
+            let label = NSTextField(labelWithString: title)
+            label.lineBreakMode = .byTruncatingMiddle
+            label.widthAnchor.constraint(equalToConstant: 170).isActive = true
+            let choose = NSButton(title: "Choose", target: self, action: #selector(chooseLongPressApplication))
+            row.addArrangedSubview(label)
+            row.addArrangedSubview(choose)
+            row.addArrangedSubview(NSView())
+        case .shellCommand:
+            let command = NSTextField(string: preferences.longPressShellCommand)
+            command.placeholderString = "zsh command"
+            command.target = self
+            command.action = #selector(longPressCommandChanged(_:))
+            command.widthAnchor.constraint(equalToConstant: 260).isActive = true
+            let save = NSButton(title: "Save", target: self, action: #selector(saveLongPressCommand(_:)))
+            row.addArrangedSubview(command)
+            row.addArrangedSubview(save)
+            row.addArrangedSubview(NSView())
+        }
+    }
+
     @objc private func refreshApps() {
         registry.refreshNow()
         reload()
@@ -334,6 +450,121 @@ final class SettingsWindowController: NSWindowController {
     @objc private func layoutModeChanged(_ sender: NSPopUpButton) {
         let mode: SwitcherLayoutMode = sender.indexOfSelectedItem == 1 ? .centerFirst : .focusOrder
         preferencesStore.update { $0.switcherLayoutMode = mode }
+    }
+
+    @objc private func longPressEnabledChanged(_ sender: NSButton) {
+        preferencesStore.update { $0.longPressEnabled = sender.state == .on }
+    }
+
+    @objc private func longPressDurationFieldChanged(_ sender: NSTextField) {
+        preferencesStore.update { $0.longPressDuration = clampLongPressDuration(sender.doubleValue) }
+        reload()
+    }
+
+    @objc private func longPressDurationStepperChanged(_ sender: NSStepper) {
+        preferencesStore.update { $0.longPressDuration = clampLongPressDuration(sender.doubleValue) }
+        reload()
+    }
+
+    @objc private func longPressActionTypeChanged(_ sender: NSPopUpButton) {
+        preferencesStore.update { $0.longPressActionType = actionType(for: sender.indexOfSelectedItem) }
+        reload()
+    }
+
+    @objc private func longPressPointerModeChanged(_ sender: NSPopUpButton) {
+        preferencesStore.update { $0.longPressPointerMode = pointerMode(for: sender.indexOfSelectedItem) }
+    }
+
+    @objc private func recordLongPressShortcut() {
+        Notice.show("Press long press action", subtitle: "Keyboard shortcut only")
+        hotKeys.recordShortcut(for: "Long Press Action") { [weak self] combo in
+            guard let self else { return }
+            guard let combo else {
+                self.reload()
+                return
+            }
+            guard combo.kind == .keyboard else {
+                Notice.show("Shortcut not saved", subtitle: "Long press action replays keyboard shortcuts only")
+                self.reload()
+                return
+            }
+            self.preferencesStore.update { prefs in
+                prefs.longPressKeyboardShortcut = combo
+                prefs.longPressActionType = .keyboardShortcut
+            }
+            self.reload()
+        }
+    }
+
+    @objc private func chooseLongPressApplication() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose Long Press Application"
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.applicationBundle]
+        if panel.runModal() == .OK, let url = panel.url {
+            preferencesStore.update { prefs in
+                prefs.longPressApplicationPath = url.path
+                prefs.longPressActionType = .openApplication
+            }
+            reload()
+        }
+    }
+
+    @objc private func longPressCommandChanged(_ sender: NSTextField) {
+        preferencesStore.update { $0.longPressShellCommand = sender.stringValue }
+    }
+
+    @objc private func saveLongPressCommand(_ sender: NSButton) {
+        guard let row = sender.superview as? NSStackView,
+              let field = row.arrangedSubviews.compactMap({ $0 as? NSTextField }).last else { return }
+        preferencesStore.update { prefs in
+            prefs.longPressShellCommand = field.stringValue
+            prefs.longPressActionType = .shellCommand
+        }
+        reload()
+    }
+
+    private func clampLongPressDuration(_ value: Double) -> Double {
+        max(0.15, min(10.0, value.isFinite ? value : 1.0))
+    }
+
+    private func index(for type: LongPressActionType) -> Int {
+        switch type {
+        case .missionControl: return 0
+        case .keyboardShortcut: return 1
+        case .openApplication: return 2
+        case .shellCommand: return 3
+        case .disabled: return 4
+        }
+    }
+
+    private func actionType(for index: Int) -> LongPressActionType {
+        switch index {
+        case 1: return .keyboardShortcut
+        case 2: return .openApplication
+        case 3: return .shellCommand
+        case 4: return .disabled
+        default: return .missionControl
+        }
+    }
+
+    private func index(for mode: LongPressPointerMode) -> Int {
+        switch mode {
+        case .restoreBeforeWarp: return 0
+        case .keepCurrent: return 1
+        case .screenCenter: return 2
+        }
+    }
+
+    private func pointerMode(for index: Int) -> LongPressPointerMode {
+        switch index {
+        case 1: return .keepCurrent
+        case 2: return .screenCenter
+        default: return .restoreBeforeWarp
+        }
     }
 
     private func clear(stack: NSStackView) {

@@ -89,4 +89,10 @@ extension AppDelegate: HotKeyManagerDelegate {
     func hotKeyManagerIsSwitcherVisible() -> Bool {
         switcher.isVisible
     }
+
+    func hotKeyManagerLongPressSwitcherShortcut(originalMousePosition: CGPoint?) {
+        let preferences = preferencesStore.preferences
+        switcher.dismissForLongPress(pointerMode: preferences.longPressPointerMode, originalMousePosition: originalMousePosition)
+        LongPressActionRunner.run(preferences: preferences)
+    }
 }

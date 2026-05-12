@@ -86,6 +86,27 @@ final class SwitcherController: NSObject {
         panel.orderOut(nil)
     }
 
+    func dismissForLongPress(pointerMode: LongPressPointerMode, originalMousePosition: CGPoint?) {
+        let beforeWarp = savedMousePosition ?? originalMousePosition
+        let centerScreen = screen(containing: beforeWarp ?? NSEvent.mouseLocation) ?? targetScreen()
+        endNativeDockSession(restoreMouse: false)
+        panel.orderOut(nil)
+
+        switch pointerMode {
+        case .restoreBeforeWarp:
+            if let beforeWarp {
+                MouseCoordinates.warpToCocoaPoint(beforeWarp)
+            }
+        case .keepCurrent:
+            break
+        case .screenCenter:
+            if let centerScreen {
+                MouseCoordinates.warpToCocoaPoint(CGPoint(x: centerScreen.frame.midX, y: centerScreen.frame.midY))
+            }
+        }
+        savedMousePosition = nil
+    }
+
     func optionReleased() {
         if preferencesStore.preferences.holdMode && isVisible {
             confirm()
@@ -210,6 +231,10 @@ final class SwitcherController: NSObject {
             let mouse = NSEvent.mouseLocation
             return NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.screens.first
         }
+    }
+
+    private func screen(containing point: CGPoint) -> NSScreen? {
+        NSScreen.screens.first(where: { $0.frame.contains(point) })
     }
 
     private func warpMouseIfNeeded() {

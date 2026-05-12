@@ -21,6 +21,10 @@ AltTabMac focuses on reducing that interaction cost. The switcher appears where 
 - Native AppKit switcher panel, optimized for fast show/hide with no transition animation
 - Configurable global shortcuts for opening the switcher
 - Mouse side button shortcuts, including side button 4 / 5 style triggers
+- Configurable long-press action on the switcher shortcut, with adjustable hold time
+- Built-in long-press Mission Control trigger for full-window overview workflows
+- Optional long-press actions for replaying a keyboard shortcut, opening an app, or running a shell command
+- Long-press pointer handling: restore before warp, keep current position, or warp to screen center
 - Per-app global shortcuts with direct record and clear controls
 - Mouse warp to the selected app icon, with restore behavior
 - Left click to focus or restore the selected app

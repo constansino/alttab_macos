@@ -103,7 +103,7 @@ final class WindowRegistry {
         }
 
         groups = sort(newGroups, preferences: preferences)
-        markFrontmostIfPossible()
+        markFrontmostIfPossible(snapshotsByPID: snapshotsByPID)
     }
 
     func groupsForDisplay() -> [AppGroup] {
@@ -243,9 +243,6 @@ final class WindowRegistry {
             kAXUIElementDestroyedNotification,
             kAXWindowMiniaturizedNotification,
             kAXWindowDeminiaturizedNotification,
-            kAXTitleChangedNotification,
-            kAXWindowMovedNotification,
-            kAXWindowResizedNotification,
             kAXApplicationHiddenNotification,
             kAXApplicationShownNotification
         ]
@@ -271,7 +268,6 @@ final class WindowRegistry {
         let registry = Unmanaged<WindowRegistry>.fromOpaque(context).takeUnretainedValue()
         DispatchQueue.main.async {
             registry.scheduleRefresh()
-            registry.markFrontmostIfPossible()
         }
     }
 
@@ -404,7 +400,7 @@ final class WindowRegistry {
         return result
     }
 
-    private func markFrontmostIfPossible() {
+    private func markFrontmostIfPossible(snapshotsByPID: [pid_t: [CGWindowSnapshot]]? = nil) {
         guard let frontmost = NSWorkspace.shared.frontmostApplication,
               frontmost.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
         let appID = Self.appID(frontmost)
@@ -419,7 +415,7 @@ final class WindowRegistry {
                 app: frontmost,
                 appID: appID,
                 appName: frontmost.localizedName ?? appID,
-                snapshots: CGWindowSnapshot.all().filter { $0.pid == frontmost.processIdentifier }
+                snapshots: snapshotsByPID?[frontmost.processIdentifier] ?? CGWindowSnapshot.all().filter { $0.pid == frontmost.processIdentifier }
            ) {
             windowFocusOrder[record.id] = focusCounter
             lastSelectedWindowIDByApp[appID] = record.id

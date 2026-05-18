@@ -100,12 +100,12 @@ final class SwitcherView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard let index = iconIndex(at: convert(event.locationInWindow, from: nil)) else {
-            DebugLog.write("switcherView mouseDown nonIcon local=\(convert(event.locationInWindow, from: nil))")
+        guard let index = index(at: convert(event.locationInWindow, from: nil)) else {
+            DebugLog.write("switcherView mouseDown nonItem local=\(convert(event.locationInWindow, from: nil))")
             delegate?.switcherViewCancelFromPointer()
             return
         }
-        DebugLog.write("switcherView mouseDown icon index=\(index)")
+        DebugLog.write("switcherView mouseDown item index=\(index)")
         delegate?.switcherViewConfirm(index)
     }
 

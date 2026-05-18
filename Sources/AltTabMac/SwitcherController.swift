@@ -191,9 +191,12 @@ final class SwitcherController: NSObject {
             }
             return false
         }
-        if let index = panel.switcherView.iconIndex(atScreenPoint: screenPoint),
+        let hitIndex = button == .left
+            ? panel.switcherView.index(atScreenPoint: screenPoint)
+            : panel.switcherView.iconIndex(atScreenPoint: screenPoint)
+        if let index = hitIndex,
            currentGroups.indices.contains(index) {
-            DebugLog.write("switcher pointerDown icon index=\(index) button=\(button) app=\(currentGroups[index].displayName)")
+            DebugLog.write("switcher pointerDown item index=\(index) button=\(button) app=\(currentGroups[index].displayName)")
             if button == .left {
                 selectedIndex = index
                 confirm()

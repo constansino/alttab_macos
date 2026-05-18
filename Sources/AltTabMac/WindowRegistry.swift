@@ -122,6 +122,8 @@ final class WindowRegistry {
         focusCounter += 1
         windowFocusOrder[window.id] = focusCounter
         appFocusOrder[window.appID] = focusCounter
+        let wasHidden = window.app.isHidden
+        let wasMinimized = window.isMinimized
         if window.isMinimized {
             window.axElement.setBool(kAXMinimizedAttribute, false)
         }
@@ -136,7 +138,7 @@ final class WindowRegistry {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) { [weak self] in
             self?.focusAXWindow(window)
-            self?.reopenIfNeeded(window)
+            self?.reopenIfNeeded(window, wasHidden: wasHidden, wasMinimized: wasMinimized)
         }
     }
 
@@ -175,10 +177,10 @@ final class WindowRegistry {
         window.axElement.perform(kAXRaiseAction)
     }
 
-    private func reopenIfNeeded(_ window: WindowRecord) {
+    private func reopenIfNeeded(_ window: WindowRecord, wasHidden: Bool, wasMinimized: Bool) {
         let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let needsDockStyleReopen = frontmostPID != window.pid || isDockReopenSensitive(window.app)
-        DebugLog.write("focus verify app=\(window.appName) frontmostPID=\(frontmostPID.map(String.init) ?? "nil") targetPID=\(window.pid) reopen=\(needsDockStyleReopen)")
+        let needsDockStyleReopen = frontmostPID != window.pid || (isDockReopenSensitive(window.app) && (wasHidden || wasMinimized))
+        DebugLog.write("focus verify app=\(window.appName) frontmostPID=\(frontmostPID.map(String.init) ?? "nil") targetPID=\(window.pid) hiddenBefore=\(wasHidden) minimizedBefore=\(wasMinimized) reopen=\(needsDockStyleReopen)")
         guard needsDockStyleReopen,
               let bundleURL = window.app.bundleURL else { return }
 
